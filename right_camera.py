@@ -1,9 +1,11 @@
+import sys
 import cv2
 import mediapipe as mp
 import numpy as np
 import pandas as pd
 import time
 import json
+import sqlite3
 
 
 mp_drawing = mp.solutions.drawing_utils
@@ -20,6 +22,11 @@ list_angle_right_camera = []
 # открываем json файл чтобы взять из него индекс пути камеры
 with open('camera_index.json') as fcc_file:
     index_cam = json.load(fcc_file)
+
+try:
+    user_id = int(sys.argv[1])
+except Exception as e:
+    print(f"Произошла ошибка: {e}") 
 
 # Видео поток
 cap = cv2.VideoCapture(index_cam['ri'])
@@ -147,8 +154,31 @@ df = pd.DataFrame(dict1)
 
 print(df)
 
-# globlist_right_camera = (df['Правый голеностоп'].mean(), df['Правый голеностоп'].min(), df['Правый голеностоп'].max(), df['Правая коленка'].mean(), df['Правая коленка'].min(), df['Правая коленка'].max(), df['Правый тазобедренный сустав'].mean(), df['Правый тазобедренный сустав'].min(), df['Правый тазобедренный сустав'].max())
-# # Запись полученных максимальных, минимальных, средних значений в текстовый файл
-# my_file1 = open(fr'C:\right_camera.txt', 'w+')
-# my_file1.write(f'{globlist_right_camera}')
-# my_file1.close()
+#Подключение к БД
+with sqlite3.connect('cartographer.db') as db:
+    cursor = db.cursor()
+
+    # Запрос для вставки данных
+    request_right_angels = '''
+        INSERT INTO Right_Angels (userId, right_ankle, right_ankle_min, right_ankle_max, 
+                                  right_knee, right_knee_min, right_knee_max, 
+                                  right_hip_joint, right_hip_joint_min, right_hip_joint_max) 
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    '''
+
+    # Сбор данных для вставки
+    right_angels_query = [
+        user_id,
+    ]
+    
+    for joint in dict1.keys():
+        right_angels_query.extend([
+            df[joint].mean(),
+            df[joint].min(),
+            df[joint].max()
+        ])
+    
+    # Выполнение запроса
+    cursor.execute(request_right_angels, right_angels_query)
+
+# БД автоматически закроется при выходе из блока with

@@ -1,3 +1,4 @@
+import sys
 import cv2
 import mediapipe as mp
 import numpy as np
@@ -5,6 +6,7 @@ import pandas as pd
 import time
 import json
 import logging
+import sqlite3
 
 
 logging.basicConfig(
@@ -25,6 +27,12 @@ list_angle_left_bed_the_front_camera = []
 # открываем json файл чтобы взять из него индекс пути камеры
 with open('camera_index.json') as fcc_file:
     index_cam = json.load(fcc_file)
+
+try:
+    user_id = int(sys.argv[1])
+except Exception as e:
+    print(f"Произошла ошибка: {e}") 
+
 
 # Видео поток
 cap = cv2.VideoCapture(index_cam['fr'])
@@ -128,9 +136,30 @@ dict1 = {'Правый тазобедренный сустав': list_angle_righ
 # Максимальное, минимальное, среднее значение для всех ключевых точек
 df = pd.DataFrame(dict1)
 
-globlist_front_camera = (df['Правый тазобедренный сустав'].mean(), df['Правый тазобедренный сустав'].min(), df['Правый тазобедренный сустав'].max(), df['Левый тазобедренный сустав'].mean(), df['Левый тазобедренный сустав'].min(), df['Левый тазобедренный сустав'].max())
+#Подключение к БД
+with sqlite3.connect('cartographer.db') as db:
+    cursor = db.cursor()
 
-# Запись полученных максимальных, минимальных, средних значений в текстовый файл
-my_file1 = open(fr'C:\the_front_camera.txt', 'w+')
-my_file1.write(f'{globlist_front_camera}')
-my_file1.close()
+    # Запрос для вставки данных
+    request_front_angels = '''
+        INSERT INTO Front_Angels (userId, left_hip_joint, left_hip_joint_min, left_hip_joint_max, 
+                                  right_hip_joint, right_hip_joint_min, right_hip_joint_max) 
+        VALUES (?, ?, ?, ?, ?, ?, ?);
+    '''
+
+    # Сбор данных для вставки
+    front_angels_query = [
+        user_id,
+    ]
+    
+    for joint in dict1.keys():
+        front_angels_query.extend([
+            df[joint].mean(),
+            df[joint].min(),
+            df[joint].max()
+        ])
+    
+    # Выполнение запроса
+    cursor.execute(request_front_angels, front_angels_query)
+
+# БД автоматически закроется при выходе из блока with

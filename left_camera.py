@@ -1,3 +1,4 @@
+import sys
 import cv2
 import mediapipe as mp
 import numpy as np
@@ -5,6 +6,7 @@ import pandas as pd
 import time
 import json
 import logging
+import sqlite3
 
 
 logging.basicConfig(
@@ -25,6 +27,11 @@ list_angle_left_bed_left_camera = []
 # открываем json файл чтобы взять из него индекс пути камеры
 with open('camera_index.json') as fcc_file:
     index_cam = json.load(fcc_file)
+
+try:
+    user_id = int(sys.argv[1])
+except Exception as e:
+    print(f"Произошла ошибка: {e}") 
 
 # Видео поток
 cap = cv2.VideoCapture(index_cam['le'])
@@ -153,9 +160,31 @@ df = pd.DataFrame(dict1)
 
 print(df)
 
-# # Максимальное, минимальное, среднее значение для всех ключевых точек
-# globlist_left_camera = (df['Левый голеностоп'].mean(), df['Левый голеностоп'].min(), df['Левый голеностоп'].max(), df['Левая коленка'].mean(), df['Левая коленка'].min(), df['Левая коленка'].max(), df['Левый тазобедренный сустав'].mean(), df['Левый тазобедренный сустав'].min(), df['Левый тазобедренный сустав'].max())
-# # Запись полученных максимальных, минимальных, средних значений в текстовый файл
-# my_file1 = open(fr'C:\left_camera.txt', 'w+')
-# my_file1.write(f'{globlist_left_camera}')
-# my_file1.close()
+#Подключение к БД
+with sqlite3.connect('cartographer.db') as db:
+    cursor = db.cursor()
+
+    # Запрос для вставки данных
+    request_left_angels = '''
+        INSERT INTO Left_Angels (userId, left_ankle, left_ankle_min, left_ankle_max, 
+                                  left_knee, left_knee_min, left_knee_max, 
+                                  left_hip_joint, left_hip_joint_min, left_hip_joint_max) 
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    '''
+
+    # Сбор данных для вставки
+    left_angels_query = [
+        user_id,
+    ]
+    
+    for joint in dict1.keys():
+        left_angels_query.extend([
+            df[joint].mean(),
+            df[joint].min(),
+            df[joint].max()
+        ])
+    
+    # Выполнение запроса
+    cursor.execute(request_left_angels, left_angels_query)
+
+# БД автоматически закроется при выходе из блока with
